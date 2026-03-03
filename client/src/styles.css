@@ -1,0 +1,31 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+ 
+html, body, #root {
+  height: 100%;
+}
+ 
+@keyframes flashGreen {
+  0%   { background-color: rgba(0, 200, 124, 0.30); }
+  100% { background-color: transparent; }
+}
+ 
+@keyframes flashRed {
+  0%   { background-color: rgba(255, 77, 77, 0.30); }
+  100% { background-color: transparent; }
+}
+ 
+.flash-up   { animation: flashGreen 0.6s ease-out; }
+.flash-down { animation: flashRed   0.6s ease-out; }
+ 
+::-webkit-scrollbar       { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: #010409; }
+::-webkit-scrollbar-thumb { background: #30363D; border-radius: 2px; }
+ 
+input:focus {
+  outline: none;
+  border-color: #388BFD !important;
+}
