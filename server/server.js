@@ -208,7 +208,8 @@ wss.on("connection", (ws, req) => {
       }
 
       if (msg.type === "PING") {
-        ws.send(JSON.stringify({ type: "PONG", ts: Date.now() }));
+        // ws.send(JSON.stringify({ type: "PONG", ts: Date.now() }));
+        ws.send(JSON.stringify({ type: "PONG", ts: msg.ts }));
       }
 
     } catch (e) {

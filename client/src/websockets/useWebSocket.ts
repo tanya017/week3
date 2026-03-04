@@ -3,17 +3,47 @@ import { useStore } from "../stores/store";
 import type { Stock } from "../types/types";
 
 const SERVER_URL = "ws://localhost:8080";
+const PING_EVERY_MS = 25_000; // send ping every 25s 
+const PONG_WAIT_MS = 5_000; // if no pong in 5s, connection is dead
 
 export function useWebSocket() {
   const wsRef = useRef<WebSocket | null>(null);
   const retryCountRef = useRef<number>(0);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pingTimeRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pongTimeRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { setStock, setConnected } = useStore();
 
   function getWaitTime(): number {
     const seconds = Math.pow(2, retryCountRef.current);
     return Math.min(seconds, 30) * 1000;
+  }
+
+  // Stop the heartbeat timers cleanly
+  function stopHeartbeat() {
+    if(pingTimeRef.current) {
+      clearInterval(pingTimeRef.current);
+      pingTimeRef.current = null;
+    }
+  }
+
+  // Start the heartbeat timer after a successful connection
+  function startHeartbeat(ws: WebSocket) {
+    stopHeartbeat(); // clear any old timers first
+
+    pingTimeRef.current = setInterval(() => {
+      if(ws.readyState !== WebSocket.OPEN) return;
+      // send the ping
+      ws.send(JSON.stringify({type: "PING", ts: Date.now()}));
+
+      // set a 5 second deadline for the PONG to arrive
+    pongTimeRef.current = setTimeout(() => {
+      console.warn("PONG timeout - closing zombie connection");
+      ws.close(); // triggers onclose - reconnect
+    }, PONG_WAIT_MS);
+
+    }, PING_EVERY_MS);
   }
 
   function connect() {
@@ -24,12 +54,20 @@ export function useWebSocket() {
     ws.onopen = () => {
       setConnected(true);
       retryCountRef.current = 0;
+      // heartbeat code added
+      startHeartbeat(ws); // start PING/PONG after connect
     };
 
     ws.onmessage = (event: MessageEvent) => {
       try {
-        // const msg: ServerMessage = JSON.parse(event.data as string);
       const msg = JSON.parse(event.data as string);
+      if(msg.type === "PONG") {
+        if(pongTimeRef.current) {
+          clearTimeout(pongTimeRef.current); // PONG arrived in time
+          pongTimeRef.current = null;
+        }
+        return; // nothing else to do for pong
+      }
       const rawData = msg.data || msg.stock;
 
       if (rawData && msg.type === "SNAPSHOT" || msg.type === "STOCK_UPDATE" || msg.type === "QUOTE") {
@@ -78,6 +116,8 @@ export function useWebSocket() {
 
     ws.onclose = () => {
       setConnected(false);
+      // heartbeat code added
+      stopHeartbeat(); // stop PING/PONG when disconnected
       const waitTime = getWaitTime();
       retryCountRef.current += 1;
       console.log(`Retrying in ${waitTime / 1000}s...`);
